@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SEIKO // Deep Focus Matrix Clock</title>
+  <style>
+    :root {
+      --bg-void: #03060c;
+      --bg-abyss: #071124;
+      --blue-muted: #1e3a5f;
+      --blue-glow: #38bdf8;
+      --blue-deep: #0284c7;
+      --text-main: #bae6fd;
+      --text-dim: rgba(148, 197, 233, 0.38);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none; /* ป้องกันการปัดลงแล้วรีเฟรชหน้าจอบน Tablet */
+      background: radial-gradient(circle at 50% 45%, var(--bg-abyss) 0%, var(--bg-void) 80%);
+      font-family: 'Courier New', Courier, monospace;
+      color: var(--text-main);
+      touch-action: none;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* ส่วนแสดงนาฬิกากลางจอ - ออกแบบให้นิ่ง สบายตา ไม่รบกวนสมาธิ */
+    .clock-container {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .clock-box {
+      pointer-events: auto;
+      text-align: center;
+      padding: 18px 34px;
+      border-radius: 20px;
+      background: rgba(3, 6, 12, 0.45);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(56, 189, 248, 0.1);
+      transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.3s ease;
+      cursor: pointer;
+    }
+
+    .clock-box:active {
+      transform: scale(0.96);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .time-display {
+      font-size: clamp(3.2rem, 11vw, 7.5rem);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-main);
+      text-shadow: 0 0 24px rgba(2, 132, 199, 0.28);
+      line-height: 1;
+    }
+
+    .seconds {
+      font-size: 0.42em;
+      color: var(--blue-glow);
+      opacity: 0.7;
+      margin-left: 4px;
+    }
+
+    .date-display {
+      margin-top: 10px;
+      font-size: clamp(0.85rem, 2.2vw, 1.15rem);
+      letter-spacing: 0.2em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    /* เอฟเฟกต์ตอนกดรัวครบ 10 ครั้ง (Overload แบบนุ่มนวล ไม่แสบตา) */
+    .clock-box.overload .time-display {
+      color: #7dd3fc;
+      text-shadow: 0 0 32px rgba(56, 189, 248, 0.8);
+      animation: subtleShake 0.12s infinite;
+    }
+
+    @keyframes subtleShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 1px); }
+      75% { transform: translate(2px, -1px); }
+    }
+
+    /* แถบ Fidget Dock ด้านล่างแบบโปร่งแสง ซ่อนกลืนไปกับพื้นหลัง */
+    .fidget-dock {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 16px;
+      background: rgba(7, 17, 36, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.12);
+      opacity: 0.55;
+      transition: opacity 0.3s ease;
+    }
+
+    .fidget-dock:hover,
+    .fidget-dock:active {
+      opacity: 1;
+    }
+
+    .keycap {
+      background: linear-gradient(180deg, #0c1d3a 0%, #060f20 100%);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-bottom: 3px solid #02060d;
+      color: var(--text-main);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: transform 0.06s ease, border-bottom-width 0.06s ease, background 0.2s;
+    }
+
+    .keycap:active, .keycap.pressed {
+      transform: translateY(2px);
+      border-bottom-width: 1px;
+      background: #102a54;
+      color: #ffffff;
+    }
+
+    .keycap.active-mode {
+      border-color: var(--blue-glow);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+    }
+
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 75px;
+      height: 4px;
+      background: #0f2547;
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--blue-glow);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="matrixCanvas"></canvas>
+
+  <div class="clock-container">
+    <div class="clock-box" id="clockBox" title="แตะเพื่อสร้างคลื่นหรือกดรัวๆ">
+      <div class="time-display">
+        <span id="hm">00:00</span><span class="seconds" id="sec">00</span>
+      </div>
+      <div class="date-display" id="dateText">LOADING SYSTEM...</div>
+    </div>
+  </div>
+
+  <div class="fidget-dock">
+    <button class="keycap" id="btnClick1" data-freq="420">KEY I</button>
+    <button class="keycap" id="btnClick2" data-freq="540">KEY II</button>
+    <div class="speed-control">
+      <span>FLOW</span>
+      <input type="range" id="speedSlider" min="0" max="2.5" step="0.1" value="0.7" />
+    </div>
+    <button class="keycap" id="btnWake">STAY ON</button>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. ระบบเสียง Mechanical Switch (สังเคราะห์เสียงเอง ไม่ต้องโหลดไฟล์)
+    // ==========================================
+    let audioCtx = null;
+    function playMechanicalClick(baseFreq = 450) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.045);
+
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.05);
+    }
+
+    // ผูกปุ่มกด Fidget ด้านล่าง
+    document.querySelectorAll('.keycap[data-freq]').forEach(btn => {
+      const trigger = (e) => {
+        e.stopPropagation();
+        const freq = Number(btn.dataset.freq);
+        playMechanicalClick(freq);
+        // สร้างคลื่นกระแทกกลางจอเบาๆ เวลากดปุ่ม
+        ripples.push({
+          x: width / 2,
+          y: height / 2,
+          radius: 10,
+          maxRadius: Math.max(width, height) * 0.45,
+          alpha: 0.35
+        });
+      };
+      btn.addEventListener('pointerdown', trigger);
+    });
+
+    // ==========================================
+    // 2. ระบบนาฬิกา + โหมด Overload เมื่อแตะรัวๆ
+    // ==========================================
+    const hmEl = document.getElementById('hm');
+    const secEl = document.getElementById('sec');
+    const dateEl = document.getElementById('dateText');
+    const clockBox = document.getElementById('clockBox');
+
+    let tapCount = 0;
+    let tapTimer = null;
+    let isOverload = false;
+
+    function updateClock() {
+      const now = new Date();
+      if (isOverload) {
+        // วิ่งตัวเลขสุ่มช่วง Overload
+        const r1 = String(Math.floor(Math.random() * 99)).padStart(2, '0');
+        const r2 = String(Math.floor(Math.random() * 99)).padStart(2, '0');
+        const r3 = String(Math.floor(Math.random() * 99)).padStart(2, '0');
+        hmEl.textContent = `${r1}:${r2}`;
+        secEl.textContent = r3;
+        return;
+      }
+
+      const h = String(now.getHours()).padStart(2, '0');
+      const m = String(now.getMinutes()).padStart(2, '0');
+      const s = String(now.getSeconds()).padStart(2, '0');
+      hmEl.textContent = `${h}:${m}`;
+      secEl.textContent = s;
+
+      const options = { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' };
+      dateEl.textContent = `SEIKO // ${now.toLocaleDateString('en-US', options)}`;
+    }
+    setInterval(updateClock, 80);
+    updateClock();
+
+    clockBox.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      playMechanicalClick(620);
+
+      const rect = clockBox.getBoundingClientRect();
+      ripples.push({
+        x: e.clientX || rect.left + rect.width / 2,
+        y: e.clientY || rect.top + rect.height / 2,
+        radius: 15,
+        maxRadius: 320,
+        alpha: 0.45
+      });
+
+      tapCount++;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { tapCount = 0; }, 1200);
+
+      if (tapCount >= 10 && !isOverload) {
+        isOverload = true;
+        tapCount = 0;
+        clockBox.classList.add('overload');
+        dateEl.textContent = 'SYSTEM OVERLOAD // FOCUS BOOST';
+        setTimeout(() => {
+          isOverload = false;
+          clockBox.classList.remove('overload');
+          updateClock();
+        }, 2500);
+      }
+    });
+
+    // ==========================================
+    // 3. ระบบ Screen Wake Lock (กันหน้าจอ Tablet ดับ)
+    // ==========================================
+    let wakeLock = null;
+    const btnWake = document.getElementById('btnWake');
+    btnWake.addEventListener('pointerdown', async (e) => {
+      e.stopPropagation();
+      playMechanicalClick(360);
+      if (!('wakeLock' in navigator)) {
+        btnWake.textContent = 'NO API';
+        return;
+      }
+      try {
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          btnWake.classList.add('active-mode');
+          btnWake.textContent = 'ON: LOCKED';
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            btnWake.classList.remove('active-mode');
+            btnWake.textContent = 'STAY ON';
+          });
+        } else {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+      } catch (err) {
+        console.log(err);
+      }
+    });
+
+    // ==========================================
+    // 4. ระบบสายฝน Matrix โทนดำ-น้ำเงินเข้ม + Fidget หลุมดำ & คลื่นกระแทก
+    // ==========================================
+    const canvas = document.getElementById('matrixCanvas');
+    const ctx = canvas.getContext('2d');
+    const speedSlider = document.getElementById('speedSlider');
+
+    let width, height, columns;
+    const fontSize = 16;
+    const secretWord = 'SEIKO';
+    const baseChars = '0123456789ABCDEF<>/{}[]*+-=';
+    let drops = [];
+    let flowSpeed = parseFloat(speedSlider.value);
+
+    speedSlider.addEventListener('input', (e) => {
+      flowSpeed = parseFloat(e.target.value);
+    });
+
+    // เก็บตำแหน่งนิ้วที่แตะค้าง (หลุมดำ) และคลื่นกระแทก
+    const activeTouches = new Map();
+    let ripples = [];
+
+    function initCanvas() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+      columns = Math.floor(width / fontSize);
+      drops = [];
+      for (let i = 0; i < columns; i++) {
+        drops.push({
+          x: i * fontSize,
+          y: Math.random() * height,
+          speed: 0.6 + Math.random() * 0.9,
+          charIndex: Math.floor(Math.random() * 10),
+          isNameStream: Math.random() < 0.14 // บางสายฝนจะไหลเป็นคำว่า SEIKO
+        });
+      }
+    }
+    window.addEventListener('resize', initCanvas);
+    initCanvas();
+
+    // รองรับการแตะและลากบน Tablet
+    canvas.addEventListener('pointerdown', (e) => {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      ripples.push({
+        x: e.clientX,
+        y: e.clientY,
+        radius: 8,
+        maxRadius: 240,
+        alpha: 0.4
+      });
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+    });
+
+    const releaseTouch = (e) => {
+      if (activeTouches.has(e.pointerId)) {
+        const pos = activeTouches.get(e.pointerId);
+        // ปล่อยนิ้วแล้วเกิดคลื่นระเบิดตัวอักษรออกเบาๆ
+        ripples.push({
+          x: pos.x,
+          y: pos.y,
+          radius: 12,
+          maxRadius: 280,
+          alpha: 0.5
+        });
+        activeTouches.delete(e.pointerId);
+      }
+    };
+    canvas.addEventListener('pointerup', releaseTouch);
+    canvas.addEventListener('pointercancel', releaseTouch);
+
+    // เฉดสีน้ำเงินเข้มผสมดำแบบ Deep Focus (ไม่แสบตา)
+    const blueShades = [
+      'rgba(30, 58, 138, 0.42)',  // Deep Indigo Blue
+      'rgba(29, 78, 216, 0.35)',  // Royal Blue ต่ำ
+      'rgba(3, 105, 161, 0.45)',  // Ocean Blue
+      'rgba(56, 189, 248, 0.55)'  // Soft Cyan ไฮไลต์เบาๆ
+    ];
+
+    function animate() {
+      // เคลือบพื้นหลังจางๆ เพื่อให้เกิดหางสายฝนแบบนุ่มนวล
+      ctx.fillStyle = 'rgba(3, 6, 12, 0.16)';
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.font = `${fontSize}px "Courier New", monospace`;
+
+      // วาดคลื่นกระแทก (Shockwave)
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i];
+        r.radius += 7;
+        r.alpha *= 0.94;
+
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(56, 189, 248, ${r.alpha})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        if (r.radius >= r.maxRadius || r.alpha < 0.02) {
+          ripples.splice(i, 1);
+        }
+      }
+
+      // วาดออร่าหลุมดำรอบปลายนิ้วที่แตะค้าง
+      activeTouches.forEach(touch => {
+        const grad = ctx.createRadialGradient(touch.x, touch.y, 4, touch.x, touch.y, 130);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+        grad.addColorStop(0.5, 'rgba(14, 116, 144, 0.08)');
+        grad.addColorStop(1, 'rgba(3, 6, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(touch.x, touch.y, 130, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // อัปเดตและวาดสายฝนตัวอักษร
+      for (let i = 0; i < drops.length; i++) {
+        const d = drops[i];
+        const baseX = i * fontSize;
+
+        // ค่อยๆ ดึงตำแหน่ง X กลับเข้าคอลัมน์เดิมอย่างนุ่มนวล
+        d.x += (baseX - d.x) * 0.06;
+
+        // 1) แรงดูดจากหลุมดำ (นิ้วที่แตะค้าง)
+        activeTouches.forEach(touch => {
+          const dx = touch.x - d.x;
+          const dy = touch.y - d.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 170 && dist > 1) {
+            const pull = (170 - dist) / 170;
+            d.x += (dx / dist) * pull * 6;
+            d.y += (dy / dist) * pull * 4;
+          }
+        });
+
+        // 2) แรงผลักจากคลื่นกระแทก (Ripple)
+        ripples.forEach(r => {
+          const dx = d.x - r.x;
+          const dy = d.y - r.y;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dist - r.radius) < 28 && dist > 1) {
+            d.x += (dx / dist) * 8;
+            d.y += (dy / dist) * 5;
+          }
+        });
+
+        // เลือกตัวอักษรที่จะแสดง
+        let char;
+        if (d.isNameStream) {
+          char = secretWord[d.charIndex % secretWord.length];
+        } else {
+          char = baseChars[Math.floor(Math.random() * baseChars.length)];
+        }
+
+        // สุ่มเฉดสีน้ำเงินเข้ม (ถ้าเป็นโหมด Overload จะสว่างขึ้นนิดหน่อย)
+        if (isOverload) {
+          ctx.fillStyle = 'rgba(125, 211, 252, 0.75)';
+        } else if (d.isNameStream) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.58)'; // คำว่า SEIKO จะชัดกว่านิดนึง
+        } else {
+          ctx.fillStyle = blueShades[i % blueShades.length];
+        }
+
+        ctx.fillText(char, d.x, d.y);
+
+        // เคลื่อนที่ลงตามความเร็ว Flow Slider
+        d.y += d.speed * fontSize * 0.28 * flowSpeed;
+        if (Math.random() > 0.85) d.charIndex++;
+
+        // วนกลับไปด้านบนเมื่อตกขอบจอ
+        if (d.y > height + 20) {
+          d.y = -20;
+          d.x = baseX;
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
